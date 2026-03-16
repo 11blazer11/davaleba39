@@ -3,7 +3,6 @@ from . import views
 from rest_framework.routers import SimpleRouter, DefaultRouter
 
 urlpatterns = [
-    # path("products/", views.products, name="products"),
     path("reviews/", views.review_view, name="review_view"),
 
     path('product-apiview/', views.ProductView.as_view(), name='product'),
@@ -27,19 +26,10 @@ urlpatterns = [
 
 ]
 
-from rest_framework_nested import routers
 
-# router = SimpleRouter()
 router = DefaultRouter()
-router.register('products', views.ProductModelViewSet)
-
-product_router = routers.NestedDefaultRouter(
-    router,
-    'products',
-    lookup='product',
-)
-
-product_router.register('images', views.ProductImageViewSet, basename="product_image")
+router.register('products', views.ProductModelViewSet, basename='products')
+router.register('reviews', views.ReviewViewSet, basename='review')
+router.register('cart-items', views.CartItemViewSet, basename='cart-item')
 
 urlpatterns += router.urls
-urlpatterns += product_router.urls

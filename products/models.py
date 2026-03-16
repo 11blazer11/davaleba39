@@ -40,11 +40,17 @@ class Product(BaseModel):
         pass
 
 
+from django.db import models
+from django.core.validators import MaxValueValidator
+
 class Review(models.Model):
-    product = models.ForeignKey(Product, on_delete=models.CASCADE)
-    user = models.ForeignKey('users.User', on_delete=models.SET_NULL, null=True, blank=True)
+    product = models.ForeignKey('products.Product', related_name='reviews', on_delete=models.CASCADE)
+    user = models.ForeignKey('users.User', related_name='reviews', on_delete=models.SET_NULL, null=True, blank=True)
     content = models.TextField()
     rating = models.PositiveIntegerField(validators=[MaxValueValidator(5)])
+
+    class Meta:
+        unique_together = ['product', 'user']
 
 
 class FavoriteProduct(models.Model):
@@ -62,6 +68,19 @@ class ProductTag(models.Model):
 class Cart(models.Model):
     products = models.ManyToManyField('products.Product', related_name='carts')
     user = models.OneToOneField('users.User', on_delete=models.SET_NULL, null=True, blank=True)
+
+
+class CartItem(models.Model):
+    cart = models.ForeignKey(Cart, related_name='cart_item', on_delete=models.CASCADE)
+    product = models.ForeignKey(Product, related_name='cartsss', on_delete=models.CASCADE)
+    quantity = models.PositiveIntegerField(default=1)
+    price_at_time_of_addition = models.FloatField()
+
+    def __str__(self):
+        return f'{self.product.name} - {self.quantity} itmessss'
+    
+    def total_price(self):
+        return self.price_at_time_of_addition*self.quantity
 
 
 class ProductImage(models.Model):

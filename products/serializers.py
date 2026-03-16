@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Review, Product, FavoriteProduct, Cart
+from .models import Review, Product, FavoriteProduct, Cart, CartItem
 
 # class ProductSerializer(serializers.Serializer):
 #     name = serializers.CharField()
@@ -14,39 +14,23 @@ from .models import Review, Product, FavoriteProduct, Cart
 #         exclude = ['uuid', 'created_at', 'updated_at']
 #         model = Product
 
-
-
-class ReviewSerializer(serializers.Serializer):
-    product_id = serializers.IntegerField()
-    content = serializers.CharField()
-    rating = serializers.IntegerField()
-
-    def validate_product_id(self, value):
-        try:
-            Product.objects.get(id=value)
-        except Product.DoesNotExist:
-            raise serializers.ValidationError("Invalid product_id. Product does not exist.")
-        return value
-
-    def validate_rating(self, value):
-        if value < 1 or value > 5:
-            raise serializers.ValidationError("Rating must be between 1 and 5.")
-        return value
+class ReviewSerializer(serializers.ModelSerializer):
+    user = serializers.StringRelatedField(read_only=True)
+    product_id = serializers.PrimaryKeyRelatedField(
+        queryset=Product.objects.all(),
+        write_only=True,
+        source='product'
+    )
+    product = serializers.StringRelatedField(read_only=True)
+    
+    class Meta:
+        model = Review
+        fields = ['id', 'product', 'product_id', 'content', 'rating', 'user']
+        read_only_fields = ['id', 'user']
 
     def create(self, validated_data):
-        product = Product.objects.get(id=validated_data['product_id'])
-        user = self.context['request'].user
-
-        review = Review.objects.create(
-            product=product,
-            user=user,
-            content=validated_data['content'],
-            rating=validated_data['rating'],
-        )
-        return review
-    
-
-
+        validated_data['user'] = self.context['request'].user
+        return super().create(validated_data)
 
 class FavoriteProductSerializer(serializers.ModelSerializer):
     user = serializers.HiddenField(default=serializers.CurrentUserDefault())
@@ -116,30 +100,63 @@ class ProductSerializer(serializers.ModelSerializer):
             instance.tags.set(tags)
         return super().update(instance, validated_data)
 
+    
+
+
+
+
+
+
+class CartItemSerializer(serializers.ModelSerializer):
+    product = ProductSerializer(read_only=True)
+    product_id = serializers.PrimaryKeyRelatedField(
+        queryset=Product.objects.all(),
+        write_only=True,
+        source='product'
+    )
+    total_price = serializers.SerializerMethodField()
+
+    class Meta:
+        model = CartItem
+        fields = ['id', 'product', 'product_id', 'quantity',
+                  'price_at_time_of_addition', 'total_price']
+        read_only_fields = ['price_at_time_of_addition']
+
+    def get_total_price(self, obj):
+        return obj.total_price()
+
+    def create(self, validated_data):
+        product = validated_data.get('product')
+        user = self.context['request'].user
+        cart, created = Cart.objects.get_or_create(user=user)
+        validated_data['cart'] = cart
+        validated_data['price_at_time_of_addition'] = product.price
+        return super().create(validated_data)
+
+    def update(self, instance, validated_data):
+        quantity = validated_data.pop('quantity')
+        instance.quantity = quantity
+        instance.save()
+        return instance
+
+
+
+
+
 
 class CartSerializer(serializers.ModelSerializer):
     user = serializers.HiddenField(default=serializers.CurrentUserDefault())
-    products = ProductSerializer(many=True, read_only=True)
-    product_ids = serializers.PrimaryKeyRelatedField(
-        source='products',
-        queryset=Product.objects.all(),
-        many=True,
-        # write_only=True
-    )
+    items = CartItemSerializer(many=True, read_only=True)
+    total = serializers.SerializerMethodField()
 
     class Meta:
         model = Cart
-        fields = ["user", 'product_ids', 'products']
+        fields = ['id', 'user', 'items', 'total']
 
-    def create(self, validated_data):
-        user = validated_data.pop('user')
-        products = validated_data.get('products')
+    def get_total(self, obj):
+        return sum(item.total_price() for item in obj.items.all())
 
-        cart, _ = Cart.objects.get_or_create(user=user)
-        cart.products.add(*products)
 
-        return 
-    
 
 
 from .models import ProductImage

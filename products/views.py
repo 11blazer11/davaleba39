@@ -1,9 +1,8 @@
-
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
-from .models import Product
+from .models import Product, CartItem
 from rest_framework import status
-from .serializers import ProductSerializer
+from .serializers import ProductSerializer, CartItemSerializer
 
 # @api_view(['GET', 'POST'])
 # def products(request):
@@ -289,36 +288,60 @@ class ReviewView(ListCreateAPIView):
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter
 from .pagination import ProductPagination
+from .filters import ProductFilter
 
 
-
-
+#davaleba 39
 
 class ProductModelViewSet(ModelViewSet):
     queryset = Product.objects.all()
     serializer_class = ProductSerializer
     permission_classes = [IsAuthenticated]
     filter_backends = [DjangoFilterBackend, SearchFilter]
+    filterset_class = ProductFilter
     filterset_fields = ['price', 'currency']
     search_fields = ['name']
-    # pagination_class = ProductPagination
+    pagination_class = ProductPagination
 
 
-    # http_method_names = ['get', 'post', 'delete']
+from django.core.exceptions import PermissionDenied
+
+class ReviewViewSet(ModelViewSet):
+    queryset = Review.objects.all()
+    serializer_class = ReviewSerializer
+    permission_classes = [IsAuthenticated]
+
+    
+    def perform_update(self, serializer):
+        review = self.get_object()
+        if review.user != self.request.user:
+            raise PermissionDenied('You don’t have permission to edit this review')
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        if instance.user != self.request.user:
+            raise PermissionDenied('You don’t have permission to delete this review')
+        instance.delete()
 
 
+class CartItemViewSet(ModelViewSet):
+    queryset = CartItem.objects.all()
+    serializer_class = CartItemSerializer
+    permission_classes = [IsAuthenticated]
 
+    def get_queryset(self):
+        return self.queryset.filter(cart__user=self.request.user)
 
+    def perform_destroy(self, instance):
+        if instance.cart.user != self.request.user:
+            raise PermissionDenied("You do not have permission to delete this.")
+        instance.delete()
 
-
-
-
-
-
-
-
-
-
+    def perform_update(self, serializer):
+        instance = self.get_object()
+        if instance.cart.user != self.request.user:
+            raise PermissionDenied("You do not have permission to update this.")
+        serializer.save()
 
 
 
